@@ -8,7 +8,7 @@
  * ★ ファイルを追加・名前変更したら FILES を直し、CACHE_VERSION の数字を1つ上げてください
  *   （例：v1 → v2）。上げると、古い保存データは自動で削除されます。
  */
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v3";
 const CACHE_NAME = `ballet-mikuji-${CACHE_VERSION}`;
 
 const FILES = [
