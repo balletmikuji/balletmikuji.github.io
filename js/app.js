@@ -7,11 +7,13 @@
   const DEBUG = new URLSearchParams(location.search).has("debug");
 
   const $ = (sel) => document.querySelector(sel);
+  // 値が未設定なら既定値を使う（古い Safari でも動くよう ?? の代わりに使う）
+  const def = (v, d) => (v === undefined || v === null ? d : v);
 
   // 演出時間（config.js に無ければ既定値）
-  const BOX_LEAVE_MS = C.BOX_LEAVE_DURATION_MS ?? 700;  // 箱が上に消えるまで
-  const STICK_HOLD_MS = C.STICK_HOLD_DURATION_MS ?? 350; // 札だけが見えている間
-  const UNFOLD_MS = C.UNFOLD_DURATION_MS ?? 800;         // 札が開くまで
+  const BOX_LEAVE_MS = def(C.BOX_LEAVE_DURATION_MS, 700);  // 箱が上に消えるまで
+  const STICK_HOLD_MS = def(C.STICK_HOLD_DURATION_MS, 350); // 札だけが見えている間
+  const UNFOLD_MS = def(C.UNFOLD_DURATION_MS, 800);         // 札が開くまで
   document.documentElement.style.setProperty("--box-leave-ms", BOX_LEAVE_MS + "ms");
 
   /* =========================================================
@@ -150,8 +152,8 @@
     };
 
     addSection("body", "", body, "div");                                        // 本文
-    addSection("quote", C.TEXT.quoteLabel ?? "引用", quote, "blockquote");      // 引用文
-    addSection("source", C.TEXT.sourceLabel ?? "出典", source, "div");          // 出典
+    addSection("quote", def(C.TEXT.quoteLabel, "引用"), quote, "blockquote");      // 引用文
+    addSection("source", def(C.TEXT.sourceLabel, "出典"), source, "div");          // 出典
   }
 
   /**
@@ -223,7 +225,7 @@
   /* ---------- タイトル ---------- */
   function enterTitle() {
     $("#title-status").textContent = !ONE_PER_DAY
-      ? (C.TEXT.freeDraw ?? "")
+      ? def(C.TEXT.freeDraw, "")
       : hasDrawnToday() ? C.TEXT.alreadyDrawn : C.TEXT.notYetDrawn;
   }
 
@@ -299,19 +301,39 @@
     }, BOX_LEAVE_MS + STICK_HOLD_MS);
   }
 
-  box.addEventListener("pointerdown", (e) => {
-    pointerStart = { x: e.clientX, y: e.clientY };
-    box.setPointerCapture(e.pointerId);
-  });
-  box.addEventListener("pointerup", (e) => {
+  function onPressStart(x, y) { pointerStart = { x: x, y: y }; }
+  function onPressEnd(x, y) {
     if (!pointerStart) return;
-    const dx = e.clientX - pointerStart.x;
-    const dy = e.clientY - pointerStart.y;
+    const dx = x - pointerStart.x;
+    const dy = y - pointerStart.y;
     pointerStart = null;
     if (-dy > C.SWIPE_THRESHOLD_PX && Math.abs(dy) > Math.abs(dx)) onBoxSwipeUp();
     else if (Math.hypot(dx, dy) < C.TAP_TOLERANCE_PX) onBoxTap();
-  });
-  box.addEventListener("pointercancel", () => { pointerStart = null; });
+  }
+
+  if (window.PointerEvent) {
+    // 新しいブラウザ：マウス・指・ペンをまとめて扱う
+    box.addEventListener("pointerdown", (e) => {
+      onPressStart(e.clientX, e.clientY);
+      if (box.setPointerCapture) { try { box.setPointerCapture(e.pointerId); } catch (err) {} }
+    });
+    box.addEventListener("pointerup", (e) => onPressEnd(e.clientX, e.clientY));
+    box.addEventListener("pointercancel", () => { pointerStart = null; });
+  } else {
+    // 古い iPad（iOS 12 以前）：タッチイベントで判定
+    box.addEventListener("touchstart", (e) => {
+      const t = e.changedTouches[0];
+      onPressStart(t.clientX, t.clientY);
+    }, { passive: true });
+    box.addEventListener("touchend", (e) => {
+      e.preventDefault(); // タッチ後に余計なクリックが起きないように
+      const t = e.changedTouches[0];
+      onPressEnd(t.clientX, t.clientY);
+    });
+    box.addEventListener("touchcancel", () => { pointerStart = null; });
+    box.addEventListener("mousedown", (e) => onPressStart(e.clientX, e.clientY));
+    box.addEventListener("mouseup", (e) => onPressEnd(e.clientX, e.clientY));
+  }
 
   /* ---------- 結果（札） ---------- */
   function enterResult(opts) {
@@ -332,7 +354,13 @@
    */
   function playUnfold(fromRect) {
     const slip = $("#slip");
-    slip.getAnimations().forEach((a) => a.cancel());
+    const finish = () => {
+      slip.classList.remove("is-unfolding");
+      screens.result.classList.remove("is-unfolding");
+    };
+    // 古いブラウザで Web Animations が使えない場合は、演出なしでそのまま表示
+    if (typeof slip.animate !== "function") { finish(); return; }
+    if (slip.getAnimations) slip.getAnimations().forEach((a) => a.cancel());
     slip.classList.add("is-unfolding");             // 開いている間は札の文字を隠す
     screens.result.classList.add("is-unfolding");   // 周りの文字・ボタンも隠す
 
@@ -357,10 +385,16 @@
     }
 
     const anim = slip.animate(keyframes, { duration: UNFOLD_MS, easing: "ease-in-out" });
-    anim.onfinish = anim.oncancel = () => { // ③
-      slip.classList.remove("is-unfolding");
-      screens.result.classList.remove("is-unfolding");
-    };
+    anim.onfinish = anim.oncancel = finish; // ③
+  }
+
+  /**
+   * 縦書きエリアを読み始め（右端）までスクロールする
+   * 新しいブラウザは「右端＝0」、古い Safari は「右端＝最大値」と数え方が違うため、
+   * 大きな値を入れてどちらでも右端に止まるようにしている
+   */
+  function scrollToStart(el) {
+    el.scrollLeft = el.scrollWidth;
   }
 
   /** 札の描画 */
@@ -372,7 +406,7 @@
     $("#slip-message").textContent = (fortune && fortune.message) || "";
     $("#slip-trivia-title").textContent = trivia ? trivia.title : "（豆知識が見つかりません）";
     renderTriviaContent($("#slip-trivia-body"), trivia);
-    $("#slip-trivia-body").scrollLeft = 0; // 縦書き：読み始め（右端）に戻す
+    scrollToStart($("#slip-trivia-body")); // 縦書き：読み始め（右端）に戻す
   }
 
   /* ---------- ずかん ---------- */
@@ -411,7 +445,7 @@
     ].filter(Boolean).join("\n");
     $("#zukan-modal").hidden = false;
     $(".modal-body").scrollTop = 0;
-    $("#modal-text").scrollLeft = 0; // 縦書き：読み始め（右端）に戻す
+    scrollToStart($("#modal-text")); // 縦書き：読み始め（右端）に戻す
   }
 
   $("#zukan-modal").addEventListener("click", (e) => {
