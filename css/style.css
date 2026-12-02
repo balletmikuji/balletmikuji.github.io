@@ -70,7 +70,9 @@ body {
   background: none; border: 1px dashed var(--sub); padding: 6px 10px;
 }
 
-.menu { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+.menu { display: flex; flex-direction: column; margin-top: 24px; }
+/* ボタン同士の間隔（古い Safari でも効くよう gap ではなく margin で指定） */
+.menu > .btn:not([hidden]) ~ .btn { margin-top: 16px; }
 .guide, .status, .note { color: var(--sub); text-align: center; }
 
 /* プレースホルダー（デザイン差し替えまでの仮表示） */
@@ -92,7 +94,8 @@ body {
 }
 .app-title-logo {
   display: block;
-  width: min(80vw, 360px); /* ★ ロゴの横幅（画面幅の80%、最大360px）。高さは画像の比率で自動 */
+  width: 80vw;             /* ★ ロゴの横幅（画面幅の80%） */
+  max-width: 360px;        /* ★ ロゴの横幅の上限。高さは画像の比率で自動 */
   height: auto;
   margin: 0 auto;
   pointer-events: none;
@@ -240,12 +243,12 @@ body {
 #screen-result .menu {
   margin-top: 12px;
   flex-direction: row;
-  gap: 12px;
   width: 100%;
   max-width: 320px;
 }
 #screen-result .menu .btn { flex: 1; min-width: 0; padding: 12px 8px; font-size: 1rem; }
 #screen-result .menu .btn[hidden] { display: none; }
+#screen-result .menu > .btn:not([hidden]) ~ .btn { margin-top: 0; margin-left: 12px; } /* 横並びの間隔 */
 
 /* 札が開いている間は文字を隠し、開き終わったらふわっと表示 */
 .slip > *, #screen-result > :not(.slip) { transition: opacity .3s; }
@@ -321,8 +324,8 @@ body {
   border-radius: 8px;
   border-start-start-radius: 0;                /* 線がある側の角は丸めない */
   border-end-start-radius: 0;
-  padding-block: 10px 12px;
-  padding-inline: 14px 12px;
+  padding-block-start: 10px;  padding-block-end: 12px;
+  padding-inline-start: 14px; padding-inline-end: 12px;
 }
 .trivia-quote .trivia-text { font-size: .92rem; }
 
@@ -348,17 +351,18 @@ body {
   border-radius: var(--radius);
   padding: 12px;
   min-height: 88px;
-  display: flex; flex-direction: column; gap: 6px;
+  display: flex; flex-direction: column;
 }
 .zukan-item.is-collected { cursor: pointer; }
 .zukan-item.is-locked { background: #eee; color: #aaa; }
 .zukan-no { font-size: .75rem; color: var(--sub); }
+.zukan-name { margin-top: 6px; }
 .zukan-name { font-size: .95rem; line-height: 1.4; }
 
 /* ---------- モーダル ---------- */
 .modal[hidden] { display: none; }
-.modal { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; }
-.modal-backdrop { position: absolute; inset: 0; background: #0006; }
+.modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-backdrop { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #0006; }
 .modal-body {
   position: relative;
   width: 100%; max-width: 400px; max-height: 80vh; overflow: auto;
@@ -370,17 +374,18 @@ body {
 
 /* 豆知識エリアの縦書き（右から左へ読む）※ずかん・くじ画面 共通 */
 #modal-text, #slip-trivia-body {
+  -webkit-writing-mode: vertical-rl; /* 古い Safari 用 */
   writing-mode: vertical-rl;
   width: 100%;           /* カードの幅に収める（はみ出す分は横スクロール） */
   overflow-x: auto;      /* 長文は横スクロール（右端から始まる） */
   overflow-y: hidden;
   display: block;        /* 縦書きの横スクロールを正しく効かせるため */
-  padding-block: 2px;
+  padding-block-start: 2px; padding-block-end: 2px;
 }
 #modal-text .trivia-section + .trivia-section,
 #slip-trivia-body .trivia-section + .trivia-section { margin-block-start: 14px; } /* ★ 本文・引用・出典の間隔 */
 #modal-text .trivia-quote,
-#slip-trivia-body .trivia-quote { padding-block: 12px 10px; padding-inline: 12px; }
+#slip-trivia-body .trivia-quote { padding-block-start: 12px; padding-block-end: 10px; padding-inline-start: 12px; padding-inline-end: 12px; }
 
 /* ずかん：縦書きエリアの高さ */
 #modal-text {
@@ -388,3 +393,12 @@ body {
   height: var(--trivia-h);
 }
 .modal-meta { font-size: .8rem; color: var(--sub); white-space: pre-line; line-height: 1.7; margin: 20px 0; }
+
+/* ---------- 古い iPad（iOS 13 以前など）向けの予備設定 ----------
+   dvh（iOS 15.4 以降）が使えないブラウザでは、ここの固定値で表示する */
+@supports not (height: 1dvh) {
+  .box-stage { --box-w: 280px; }          /* 箱の幅 */
+  .slip { --slip-max-h: 70vh; }
+  #slip-trivia-body { --trivia-h: 260px; } /* くじ画面の縦書きエリアの高さ */
+  #modal-text { --trivia-h: 320px; }       /* ずかんの縦書きエリアの高さ */
+}
